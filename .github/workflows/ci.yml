@@ -33,6 +33,9 @@ jobs:
       - name: Test Motion IR and HyperFrames
         run: npm test
 
+      - name: Verify portable skill bundles
+        run: npm run verify:portable-skills
+
       - name: Compile TypeScript
         run: npm run build
 

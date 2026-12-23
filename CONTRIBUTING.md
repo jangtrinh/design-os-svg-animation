@@ -9,6 +9,8 @@ Every pull request must pass the local self-check and repository test suite befo
 ```bash
 python3 scripts/self_check.py
 python3 scripts/anti-flop-gate.py
+npm test
+node scripts/sync-portable-skills.mjs --check
 ```
 
 ## Guidelines

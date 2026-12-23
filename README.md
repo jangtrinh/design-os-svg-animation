@@ -27,11 +27,12 @@ FREE + source-available ([PolyForm Shield 1.0.0](LICENSE)). It runs locally and 
 /plugin install design-os-svg-animation@design-os-svg-animation
 ```
 
-**From a clone** (Codex, Gemini CLI, Antigravity, OpenCode, or a plain shell):
+**From a clone** (Codex, Gemini CLI, Antigravity, OpenCode, or a plain shell). Keep this checkout: the line-art and recreation skills run their scripts from the repository root.
 
 ```bash
 git clone https://github.com/jangtrinh/design-os-svg-animation.git
 cd design-os-svg-animation
+npm ci
 python3 scripts/anti-flop-gate.py
 python3 scripts/self_check.py
 ```
@@ -79,36 +80,36 @@ Your agent loads `skills/line-art-motion/SKILL.md`. The motion IR is compiled lo
 
 ## Install for your agent
 
-Every option installs the same skill, `skills/line-art-motion/SKILL.md`.
+Every option installs the same skill folder, `skills/line-art-motion/`. That folder includes the pipeline contract and helpers. Pipeline commands still run from a kept clone of this repository.
 
 **Claude Code:** the two `/plugin` commands in Quickstart.
 
 **Codex**
 
 ```bash
-git clone https://github.com/jangtrinh/design-os-svg-animation.git /tmp/design-os-svg-animation
+git clone https://github.com/jangtrinh/design-os-svg-animation.git ~/design-os-svg-animation
+cd ~/design-os-svg-animation && npm ci
 mkdir -p ~/.codex/skills/line-art-motion ~/.codex/prompts
-cp -R /tmp/design-os-svg-animation/skills/line-art-motion/* ~/.codex/skills/line-art-motion/
-cp /tmp/design-os-svg-animation/prompts/doctor.md ~/.codex/prompts/line-art-motion-doctor.md
-rm -rf /tmp/design-os-svg-animation
+cp -R ~/design-os-svg-animation/skills/line-art-motion/. ~/.codex/skills/line-art-motion/
+cp ~/design-os-svg-animation/prompts/doctor.md ~/.codex/prompts/line-art-motion-doctor.md
 ```
 
 **Gemini CLI and Antigravity**
 
 ```bash
-git clone https://github.com/jangtrinh/design-os-svg-animation.git /tmp/design-os-svg-animation
+git clone https://github.com/jangtrinh/design-os-svg-animation.git ~/design-os-svg-animation
+cd ~/design-os-svg-animation && npm ci
 mkdir -p ~/.gemini/skills/line-art-motion
-cp -R /tmp/design-os-svg-animation/skills/line-art-motion/* ~/.gemini/skills/line-art-motion/
-rm -rf /tmp/design-os-svg-animation
+cp -R ~/design-os-svg-animation/skills/line-art-motion/. ~/.gemini/skills/line-art-motion/
 ```
 
 **OpenCode, Cursor, Windsurf and other harnesses**
 
 ```bash
-git clone https://github.com/jangtrinh/design-os-svg-animation.git /tmp/design-os-svg-animation
+git clone https://github.com/jangtrinh/design-os-svg-animation.git ~/design-os-svg-animation
+cd ~/design-os-svg-animation && npm ci
 mkdir -p ~/.agents/skills/line-art-motion
-cp -R /tmp/design-os-svg-animation/skills/line-art-motion/* ~/.agents/skills/line-art-motion/
-rm -rf /tmp/design-os-svg-animation
+cp -R ~/design-os-svg-animation/skills/line-art-motion/. ~/.agents/skills/line-art-motion/
 ```
 
 Recipes: [docs/cookbook.md](docs/cookbook.md). Tutorial film workflow: [docs/tutorial-video-workflow.md](docs/tutorial-video-workflow.md).
