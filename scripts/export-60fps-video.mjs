@@ -8,6 +8,12 @@
  * - H.264 High Profile 4.2, YUV420P, CRF 17, Rec.709 colorimetry
  * - Silent stereo AAC 44.1kHz audio track for 100% Facebook / IG upload compliance
  * - Faststart moov atom optimization for instant streaming
+ *
+ * Pages are read from this checkout, so no dev server is needed. A failed export keeps the previous MP4.
+ * CHROME_BIN / FFMPEG_BIN override the binaries.
+ *
+ * Usage:
+ *   node scripts/export-60fps-video.mjs [codex|claude|v0|tutorial|origami|all] [--subframes K] [--beat-sheet|--beat-sheet-only]
  */
 
 import puppeteer from 'puppeteer-core';
@@ -16,6 +22,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { LOCAL_SERVER_ORIGIN } from './local-server-config.mjs';
+import { routeCheckoutPages } from './checkout-page-router.mjs';
+import { assertFfmpeg, ffmpegBin, openEncoder } from './video-encoder-pipe.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -23,8 +31,7 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const PROMO_DIR = path.join(ROOT_DIR, 'promo');
 const DOCS_PROMO_DIR = path.join(ROOT_DIR, 'docs', 'promo');
 
-const CHROME_BIN = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const FFMPEG_BIN = '/opt/homebrew/bin/ffmpeg';
+const CHROME_BIN = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 const TARGETS = {
   codex: {
@@ -106,7 +113,7 @@ async function renderBeatSheet(page, key, config) {
   await new Promise((resolve, reject) => {
     const cols = 6;
     const rows = Math.ceil(totalBeats / cols);
-    const ff = spawn(FFMPEG_BIN, [
+    const ff = spawn(ffmpegBin(), [
       '-y',
       '-framerate', '1',
       '-i', path.join(beatDir, 'beat_%02d.png'),
@@ -114,9 +121,94 @@ async function renderBeatSheet(page, key, config) {
       '-frames:v', '1',
       sheetPath
     ]);
+    ff.on('error', reject);
     ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`Beat sheet FFmpeg exited ${code}`))));
   });
   console.log(`✅ Beat sheet saved: ${sheetPath}`);
+}
+
+async function openTargetPage(browser, config) {
+  const page = await browser.newPage();
+  await routeCheckoutPages(page, ROOT_DIR);
+  const response = await page.goto(config.url, { waitUntil: 'load', timeout: 30000 });
+  if (!response?.ok()) throw new Error(`${config.url}: HTTP ${response?.status()}`);
+  const seekable = await page.evaluate(() => typeof (window.seek ?? window.__seekToTime) === 'function');
+  if (!seekable) throw new Error(`${config.url} exposes neither window.seek nor window.__seekToTime`);
+  return page;
+}
+
+async function encodeFrames(page, config, outputPath, subframes) {
+  const captureFps = config.fps * subframes;
+  const totalSubframes = Math.round(config.duration * config.fps) * subframes;
+  const audioPath = config.audioFilename ? path.join(PROMO_DIR, config.audioFilename) : null;
+  const hasAudioFile = audioPath && fs.existsSync(audioPath);
+
+  const weights = subframes === 3 ? '1 2 1' : Array.from({ length: subframes }, () => '1').join(' ');
+  const vfFilter = subframes > 1
+    ? ['-vf', `tmix=frames=${subframes}:weights='${weights}',fps=${config.fps}`]
+    : [];
+
+  const ffmpegArgs = (videoPath) => [
+    '-y',
+    '-f', 'image2pipe',
+    '-vcodec', 'mjpeg',
+    '-r', String(captureFps),
+    '-i', '-',
+    ...(hasAudioFile
+      ? ['-i', audioPath]
+      : ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100']),
+    ...vfFilter,
+    '-c:v', 'libx264',
+    '-profile:v', 'high',
+    '-level', '4.2',
+    '-pix_fmt', 'yuv420p',
+    '-preset', 'fast',
+    '-crf', '17',
+    '-color_primaries', 'bt709',
+    '-color_trc', 'bt709',
+    '-colorspace', 'bt709',
+    '-c:a', 'aac',
+    '-b:a', hasAudioFile ? '192k' : '128k',
+    '-ar', '44100',
+    '-shortest',
+    '-movflags', '+faststart',
+    videoPath
+  ];
+
+  const encoder = openEncoder(ffmpegBin(), ffmpegArgs, outputPath);
+  const startTime = Date.now();
+  let lastLogTime = startTime;
+
+  try {
+    for (let sf = 0; sf < totalSubframes; sf++) {
+      const timeSec = sf / captureFps;
+
+      // Seek deterministic virtual clock (window.seek or window.__seekToTime)
+      await seekPageClock(page, timeSec);
+
+      // Capture crisp JPEG buffer (quality: 96 for visually lossless rendering)
+      const buf = await page.screenshot({ type: 'jpeg', quality: 96 });
+
+      await encoder.write(buf);
+
+      const now = Date.now();
+      if (now - lastLogTime > 2500 || sf === totalSubframes - 1) {
+        const elapsed = (now - startTime) / 1000;
+        const currentFps = (sf + 1) / elapsed;
+        const progress = (((sf + 1) / totalSubframes) * 100).toFixed(1);
+        const remainingSec = ((totalSubframes - (sf + 1)) / currentFps).toFixed(0);
+        process.stdout.write(`\r  [${sf + 1}/${totalSubframes}] ${progress}% | ${currentFps.toFixed(1)} sf/s | Elapsed: ${elapsed.toFixed(0)}s | ETA: ${remainingSec}s `);
+        lastLogTime = now;
+      }
+    }
+
+    process.stdout.write('\n');
+    console.log('Finalizing FFmpeg encoding...');
+    await encoder.finish();
+  } catch (error) {
+    await encoder.abort();
+    throw error;
+  }
 }
 
 async function renderTarget(key, config, cliFlags = {}) {
@@ -159,100 +251,15 @@ async function renderTarget(key, config, cliFlags = {}) {
     }
   });
 
-  const page = await browser.newPage();
-  await page.goto(config.url, { waitUntil: 'load', timeout: 30000 });
-
-  if (cliFlags.beatSheet) {
-    await renderBeatSheet(page, key, config);
-    if (cliFlags.beatSheetOnly) {
-      await browser.close();
-      return;
-    }
-  }
-
-  const audioPath = config.audioFilename ? path.join(PROMO_DIR, config.audioFilename) : null;
-  const hasAudioFile = audioPath && fs.existsSync(audioPath);
-
-  const weights = subframes === 3 ? '1 2 1' : Array.from({ length: subframes }, () => '1').join(' ');
-  const vfFilter = subframes > 1
-    ? ['-vf', `tmix=frames=${subframes}:weights='${weights}',fps=${config.fps}`]
-    : [];
-
-  // 2. Spawn FFmpeg process with direct stdin pipe
-  const ffmpegArgs = [
-    '-y',
-    '-f', 'image2pipe',
-    '-vcodec', 'mjpeg',
-    '-r', String(captureFps),
-    '-i', '-',
-    ...(hasAudioFile
-      ? ['-i', audioPath]
-      : ['-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100']),
-    ...vfFilter,
-    '-c:v', 'libx264',
-    '-profile:v', 'high',
-    '-level', '4.2',
-    '-pix_fmt', 'yuv420p',
-    '-preset', 'fast',
-    '-crf', '17',
-    '-color_primaries', 'bt709',
-    '-color_trc', 'bt709',
-    '-colorspace', 'bt709',
-    '-c:a', 'aac',
-    '-b:a', hasAudioFile ? '192k' : '128k',
-    '-ar', '44100',
-    '-shortest',
-    '-movflags', '+faststart',
-    outputPath
-  ];
-
-  const ffmpeg = spawn(FFMPEG_BIN, ffmpegArgs);
-  let ffmpegErr = '';
-  ffmpeg.stderr.on('data', (d) => {
-    ffmpegErr += d.toString();
-  });
-
   const startTime = Date.now();
-  let lastLogTime = startTime;
-
-  for (let sf = 0; sf < totalSubframes; sf++) {
-    const timeSec = sf / captureFps;
-
-    // Seek deterministic virtual clock (window.seek or window.__seekToTime)
-    await seekPageClock(page, timeSec);
-
-    // Capture crisp JPEG buffer (quality: 96 for visually lossless rendering)
-    const buf = await page.screenshot({ type: 'jpeg', quality: 96 });
-
-    // Handle backpressure on stdin stream
-    const canContinue = ffmpeg.stdin.write(buf);
-    if (!canContinue) {
-      await new Promise((resolve) => ffmpeg.stdin.once('drain', resolve));
-    }
-
-    const now = Date.now();
-    if (now - lastLogTime > 2500 || sf === totalSubframes - 1) {
-      const elapsed = (now - startTime) / 1000;
-      const currentFps = (sf + 1) / elapsed;
-      const progress = (((sf + 1) / totalSubframes) * 100).toFixed(1);
-      const remainingSec = ((totalSubframes - (sf + 1)) / currentFps).toFixed(0);
-      process.stdout.write(`\r  [${sf + 1}/${totalSubframes}] ${progress}% | ${currentFps.toFixed(1)} sf/s | Elapsed: ${elapsed.toFixed(0)}s | ETA: ${remainingSec}s `);
-      lastLogTime = now;
-    }
+  try {
+    const page = await openTargetPage(browser, config);
+    if (cliFlags.beatSheet) await renderBeatSheet(page, key, config);
+    if (cliFlags.beatSheetOnly) return;
+    await encodeFrames(page, config, outputPath, subframes);
+  } finally {
+    await browser.close();
   }
-
-  process.stdout.write('\n');
-  console.log('Finalizing FFmpeg encoding...');
-  ffmpeg.stdin.end();
-
-  await new Promise((resolve, reject) => {
-    ffmpeg.on('close', (code) => {
-      if (code === 0) resolve();
-      else reject(new Error(`FFmpeg exited with code ${code}: ${ffmpegErr}`));
-    });
-  });
-
-  await browser.close();
 
   // Sync to docs/promo for GitHub Pages showcase
   if (fs.existsSync(DOCS_PROMO_DIR)) {
@@ -270,28 +277,40 @@ async function renderTarget(key, config, cliFlags = {}) {
   console.log(`📦 Framerate:   60 fps constant`);
 }
 
-async function main() {
-  const args = process.argv.slice(2);
-  const positional = args.filter((a) => !a.startsWith('--'));
-  const targetArg = positional[0] || 'all';
-  const subIdx = args.indexOf('--subframes');
-  const cliFlags = {
-    beatSheet: args.includes('--beat-sheet') || args.includes('--beat-sheet-only'),
-    beatSheetOnly: args.includes('--beat-sheet-only'),
-    subframes: subIdx !== -1 ? Number(args[subIdx + 1]) || 3 : undefined
-  };
-
-  for (const key of ['codex', 'claude', 'v0', 'tutorial', 'origami']) {
-    if (targetArg === key || targetArg === 'all') {
-      await renderTarget(key, TARGETS[key], cliFlags);
-    }
+function parseArgs(args) {
+  const known = Object.keys(TARGETS);
+  const isTarget = (name) => name === 'all' || known.includes(name);
+  const cliFlags = {};
+  let target;
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--beat-sheet') cliFlags.beatSheet = true;
+    else if (arg === '--beat-sheet-only') cliFlags.beatSheet = cliFlags.beatSheetOnly = true;
+    else if (arg === '--subframes') {
+      const hasValue = args[i + 1] !== undefined && !args[i + 1].startsWith('--') && !isTarget(args[i + 1]);
+      cliFlags.subframes = hasValue ? Number(args[++i]) : 3;
+      if (!(Number.isInteger(cliFlags.subframes) && cliFlags.subframes > 0)) throw new Error(`--subframes must be a positive whole number, got ${args[i]}`);
+    } else if (arg.startsWith('--')) throw new Error(`unknown flag ${arg}`);
+    else if (target !== undefined) throw new Error(`one target at a time, got ${target} and ${arg}`);
+    else target = arg;
   }
+  target ??= 'all';
+  if (!isTarget(target)) throw new Error(`unknown target "${target}"; expected all or one of ${known.join(', ')}`);
+  return { targets: target === 'all' ? known : [target], cliFlags };
+}
+
+async function main() {
+  const { targets, cliFlags } = parseArgs(process.argv.slice(2));
+  assertFfmpeg();
+  if (!fs.existsSync(CHROME_BIN)) throw new Error(`Chrome not found at ${CHROME_BIN}. Set CHROME_BIN to its path.`);
+
+  for (const key of targets) await renderTarget(key, TARGETS[key], cliFlags);
 
   console.log('\n🎉 ALL 60FPS VIDEO EXPORTS COMPLETED SUCCESSFULLY!\n');
 }
 
 main().catch((err) => {
-  console.error('\n❌ Export Error:', err);
+  console.error(`\n❌ Export Error: ${err.message}`);
   process.exit(1);
 });
 
