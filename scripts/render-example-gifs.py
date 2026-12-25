@@ -10,7 +10,7 @@ import shutil
 import subprocess
 import sys
 
-from promo_capture import ROOT_DIR, promo_page
+from promo_capture import ROOT_DIR, encode_video, promo_page, require_frames
 
 CHROME_BIN = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FFMPEG_BIN = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
@@ -51,15 +51,15 @@ def render_example_1():
         if (i + 1) % 15 == 0 or i == total_frames - 1:
             print(f"  Captured {i+1}/{total_frames} frames (t={t_sec:.2f}s)")
             
+    require_frames(TMP_S2_DIR, total_frames)
     print("Encoding GIF with FFmpeg...")
     cmd_ffmpeg = [
         FFMPEG_BIN, "-y",
         "-framerate", str(fps),
         "-i", os.path.join(TMP_S2_DIR, "frame_%04d.png"),
-        "-vf", "scale=640:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer",
-        out_gif
+        "-vf", "scale=640:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer"
     ]
-    subprocess.run(cmd_ffmpeg, check=True)
+    encode_video(cmd_ffmpeg, out_gif)
     print(f"Generated: {out_gif} ({os.path.getsize(out_gif)} bytes)")
 
 def render_example_2():
@@ -95,15 +95,15 @@ def render_example_2():
         if (i + 1) % 15 == 0 or i == total_frames - 1:
             print(f"  Captured {i+1}/{total_frames} frames (t={t_sec:.2f}s)")
             
+    require_frames(tmp_dir, total_frames)
     print("Encoding GIF with FFmpeg...")
     cmd_ffmpeg = [
         FFMPEG_BIN, "-y",
         "-framerate", str(fps),
         "-i", os.path.join(tmp_dir, "frame_%04d.png"),
-        "-vf", "scale=640:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer",
-        out_gif
+        "-vf", "scale=640:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer"
     ]
-    subprocess.run(cmd_ffmpeg, check=True)
+    encode_video(cmd_ffmpeg, out_gif)
     print(f"Generated: {out_gif} ({os.path.getsize(out_gif)} bytes)")
 
 if __name__ == "__main__":

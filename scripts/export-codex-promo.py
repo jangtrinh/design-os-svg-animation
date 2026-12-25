@@ -159,10 +159,9 @@ def main():
         "-y",
         "-i", OUTPUT_MP4,
         "-i", palette_path,
-        "-lavfi", f"{gif_filter} [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=3",
-        OUTPUT_GIF
+        "-lavfi", f"{gif_filter} [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=3"
     ]
-    subprocess.run(create_gif_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    encode_video(create_gif_cmd, OUTPUT_GIF)
     
     if os.path.exists(palette_path):
         os.remove(palette_path)

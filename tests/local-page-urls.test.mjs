@@ -26,12 +26,27 @@ test('every local page a script opens exists in this repository', () => {
   assert.deepEqual(missing, []);
 });
 
+// Scripts that open a file:// page or start their own server cannot meet a foreign one.
+test('every Python script that films through the shared dev server checks the page first', () => {
+  const filming = fs.readdirSync(SCRIPTS).filter((name) => name.endsWith('.py'))
+    .map((name) => [name, fs.readFileSync(path.join(SCRIPTS, name), 'utf8')])
+    .filter(([, source]) => source.includes('--screenshot=') && /4323|SERVER_ORIGIN|promo_page/.test(source) && !source.includes('"http.server"'));
+  assert.ok(filming.length >= 4, `found only ${filming.map(([name]) => name)}`);
+  assert.deepEqual(filming.filter(([, source]) => !/^ +(?:\w+ = )?promo_page\(/m.test(source)).map(([name]) => name), []);
+});
+
 test('capture refuses a page that is missing, foreign or not served', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'served-'));
   const local = path.join(dir, 'page.html');
-  fs.writeFileSync(local, 'local page');
+  const html = '<link href="https://fonts.example/a.css"><link href="style.css?v=2"><script src="app.js"></script>';
+  fs.writeFileSync(local, html);
+  fs.writeFileSync(path.join(dir, 'style.css'), 'a {}');
+  fs.writeFileSync(path.join(dir, 'app.js'), 'local engine');
+  let engine = 'local engine';
   const server = http.createServer((request, response) => {
-    if (request.url.startsWith('/page.html')) response.end('local page');
+    if (request.url.startsWith('/page.html')) response.end(html);
+    else if (request.url.startsWith('/style.css')) response.end('a {}');
+    else if (request.url.startsWith('/app.js')) response.end(engine);
     else if (request.url.startsWith('/other.html')) response.end('page from another checkout');
     else response.writeHead(404).end('404 Not Found');
   });
@@ -43,6 +58,10 @@ test('capture refuses a page that is missing, foreign or not served', async (t) 
       { cwd: ROOT, env: PYTHON_ENV }, (error, stdout, stderr) => resolve({ status: error ? error.code : 0, text: stdout + stderr }));
   });
   assert.equal((await check(`http://127.0.0.1:${port}/page.html`)).status, 0);
+  engine = 'engine from another checkout';
+  const mixed = await check(`http://127.0.0.1:${port}/page.html`);
+  assert.equal(mixed.status, 1, 'same HTML, different script');
+  assert.match(mixed.text, /app\.js/);
   const missing = await check(`http://127.0.0.1:${port}/gone.html`);
   assert.equal(missing.status, 1);
   assert.match(missing.text, /404/);
@@ -67,7 +86,8 @@ test('a failed capture or encode keeps the previous video and leaves no partial 
   assert.equal(python('c.encode_video(["/nonexistent/ffmpeg"], sys.argv[1])', video).status, 1);
   assert.equal(fs.readFileSync(video, 'utf8'), 'previous video');
   assert.deepEqual(fs.readdirSync(dir), ['film.mp4']);
-  fs.writeFileSync(path.join(dir, 'frame_0000.png'), '');
+  fs.writeFileSync(path.join(dir, 'frame_0000.png'), 'png');
+  fs.writeFileSync(path.join(dir, 'frame_0001.png'), '');
   assert.match(python('c.require_frames(sys.argv[1], 2)', dir).stderr, /\[1\]/);
   assert.equal(python('c.encode_video(["sh", "-c", "echo new > $0"], sys.argv[1])', video).status, 0);
   assert.equal(fs.readFileSync(video, 'utf8'), 'new\n');
