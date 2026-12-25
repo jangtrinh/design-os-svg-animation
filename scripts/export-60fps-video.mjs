@@ -127,12 +127,13 @@ export async function openTargetPage(browser, config) {
   const seekable = await page.evaluate(() => typeof (window.seek ?? window.__seekToTime) === 'function');
   if (!seekable) throw new Error(`${config.url} exposes neither window.seek nor window.__seekToTime`);
   const stage = await page.evaluate(() => {
-    const frame = document.getElementById('video-stage-frame') ?? document.getElementById('video-stage');
-    const { x, y, width, height } = frame?.getBoundingClientRect() ?? {};
-    return frame && [x, y, width, height].map(Math.round).join(',');
+    const frame = ['video-stage-frame', 'video-stage', 'stage'].map((id) => document.getElementById(id)).find(Boolean);
+    if (!frame) return 'no stage element';
+    const { x, y, width, height } = frame.getBoundingClientRect();
+    return [x, y, width, height].map(Math.round).join(',');
   });
   const viewport = `0,0,${config.width},${config.height}`;
-  if (stage && stage !== viewport) throw new Error(`${config.url}: the stage is at ${stage}, not ${viewport}, so the video would be cropped`);
+  if (stage !== viewport) throw new Error(`${config.url}: the stage is at ${stage}, not ${viewport}, so the video would be cropped`);
   return page;
 }
 
@@ -251,10 +252,10 @@ async function renderTarget(key, config, cliFlags = {}) {
 
   const startTime = Date.now();
   try {
-    const page = await openTargetPage(browser, config);
-    if (cliFlags.beatSheet) await renderBeatSheet(page, key, config);
+    // The beat sheet seeks through the whole scene; a page of its own keeps that state out of the video.
+    if (cliFlags.beatSheet) await renderBeatSheet(await openTargetPage(browser, config), key, config);
     if (cliFlags.beatSheetOnly) return;
-    await encodeFrames(page, config, outputPath, subframes);
+    await encodeFrames(await openTargetPage(browser, config), config, outputPath, subframes);
   } finally {
     await browser.close();
   }
