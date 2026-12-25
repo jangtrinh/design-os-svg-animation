@@ -360,11 +360,13 @@ body.studio-body {
   max-width: none !important;
   width: auto !important;
 }
-.clean-export .studio-stage-frame {
+/* Some pages size the frame with an inline style for the on-page view; pages with their own export size keep it. */
+.clean-export .studio-stage-frame:where([style*="width"]) {
   width: 100vw !important;
   height: 100vh !important;
-  max-width: none !important;
   aspect-ratio: auto !important;
+}
+.clean-export .studio-stage-frame {
   border-radius: 0 !important;
   box-shadow: none !important;
 }

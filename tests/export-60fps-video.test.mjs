@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 import puppeteer from 'puppeteer-core';
 import { TARGETS, openTargetPage } from '../scripts/export-60fps-video.mjs';
 import { openEncoder } from '../scripts/video-encoder-pipe.mjs';
+import { routeCheckoutPages } from '../scripts/checkout-page-router.mjs';
+import { LOCAL_SERVER_ORIGIN } from '../scripts/local-server-config.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const run = (args, env = {}) => spawnSync(process.execPath, ['scripts/export-60fps-video.mjs', ...args],
@@ -87,4 +89,14 @@ test('every target fills the whole video frame', { skip }, async (t) => {
   for (const [name, config] of Object.entries(TARGETS)) {
     await t.test(name, async () => { await (await openTargetPage(browser, config)).close(); });
   }
+});
+
+test('a page with its own export size keeps it at any viewport', { skip }, async (t) => {
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'], defaultViewport: { width: 1280, height: 720 } });
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  await routeCheckoutPages(page, ROOT);
+  await page.goto(`${LOCAL_SERVER_ORIGIN}/astra-law/astra-law-promo.html?clean=true&autoplay=false`, { waitUntil: 'load' });
+  const frame = await page.$eval('.studio-stage-frame', (el) => { const { x, y, width, height } = el.getBoundingClientRect(); return { x, y, width, height }; });
+  assert.deepEqual(frame, { x: 0, y: 0, width: 1920, height: 1080 });
 });
