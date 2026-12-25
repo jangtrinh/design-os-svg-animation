@@ -12,9 +12,12 @@ import shutil
 import concurrent.futures
 import time
 
+from promo_capture import SERVER_ORIGIN, promo_page
+
 CHROME_BIN = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 ARTIFACTS_DIR = "/Users/jang/.gemini/antigravity/brain/f89cf83b-4c7a-4c1f-be9d-65a033a2abd3"
-BASE_URL = "http://127.0.0.1:4323/codex-app-promo.html"
+PROMO_PAGE = "codex-app/codex-app-promo.html"
+BASE_URL = f"{SERVER_ORIGIN}/{PROMO_PAGE}"
 
 FRAMES = [
     ("evidence_beat1_prompt_submit.png", 0.95, "Beat 1: Instant Hook — Prompt Card & Submit Click"),
@@ -86,6 +89,7 @@ def main():
     if not os.path.exists(CHROME_BIN):
         print(f"Error: Chrome binary not found at {CHROME_BIN}")
         sys.exit(1)
+    promo_page(PROMO_PAGE)
         
     print(f"📸 Capturing {len(FRAMES)} Visual Evidence Proofs into {ARTIFACTS_DIR}...")
     t0 = time.time()

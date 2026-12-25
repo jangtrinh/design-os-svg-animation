@@ -10,7 +10,8 @@ import time
 import subprocess
 import shutil
 
-PROMO_URL_BASE = "http://127.0.0.1:4323/claude-design-promo.html"
+from promo_capture import encode_video, promo_page, require_frames
+
 FRAMES_DIR = "/tmp/claude_promo_frames"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_MP4 = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "promo", "claude-design/claude-design-promo.mp4"))
@@ -20,6 +21,7 @@ def main():
     if not os.path.exists(CHROME_BIN):
         print(f"Error: Chrome binary not found at {CHROME_BIN}")
         sys.exit(1)
+    page_url = promo_page("claude-design/claude-design-promo.html")
 
     # 1. Clean and prepare frames directory
     if os.path.exists(FRAMES_DIR):
@@ -50,7 +52,7 @@ def main():
     print(f"Rendering {len(all_times)} frames from headless browser...")
     for idx, sec in enumerate(all_times):
         frame_path = os.path.join(FRAMES_DIR, f"frame_{idx:04d}.png")
-        url = f"{PROMO_URL_BASE}?clean=true&t={sec}&autoplay=false"
+        url = f"{page_url}?clean=true&t={sec}&autoplay=false"
         user_data = f"/tmp/chrome_claude_{idx % 8}"
         cmd = [
             CHROME_BIN,
@@ -81,6 +83,7 @@ def main():
         if (idx + 1) % 10 == 0 or idx == len(all_times) - 1:
             print(f"  [{idx + 1}/{len(all_times)}] Frame at {sec:.1f}s captured")
 
+    require_frames(FRAMES_DIR, len(all_times))
     print("\n=== Step 2/3: Encoding MP4 with FFmpeg ===")
     ffmpeg_bin = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
     
@@ -97,14 +100,9 @@ def main():
         "-pix_fmt", "yuv420p",
         "-r", "30",
         "-preset", "fast",
-        "-crf", "18",
-        OUTPUT_MP4
+        "-crf", "18"
     ]
-    
-    res = subprocess.run(encode_cmd, capture_output=True, text=True)
-    if res.returncode != 0:
-        print("FFmpeg error:", res.stderr)
-        sys.exit(1)
+    encode_video(encode_cmd, OUTPUT_MP4)
 
     file_size_mb = os.path.getsize(OUTPUT_MP4) / (1024 * 1024)
     print(f"\n=== Step 3/3: Video Export Complete! ===")

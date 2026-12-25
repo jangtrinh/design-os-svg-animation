@@ -10,9 +10,11 @@ import shutil
 import subprocess
 import sys
 
+from promo_capture import ROOT_DIR, encode_video, promo_page, require_frames
+
 CHROME_BIN = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 FFMPEG_BIN = shutil.which("ffmpeg") or "/opt/homebrew/bin/ffmpeg"
-ASSETS_DIR = "/Users/jang/Products/design-os-svg-animation/docs/assets"
+ASSETS_DIR = str(ROOT_DIR / "docs" / "assets")
 TMP_FRAMES_DIR = "/tmp/saas_short_gif_frames"
 
 TMP_S2_DIR = "/tmp/claude_design_s2_gif_frames"
@@ -25,6 +27,7 @@ def render_example_1():
 
     out_gif = os.path.join(ASSETS_DIR, "example-1-claude-design-globe.gif")
     
+    page_url = promo_page("claude-design/claude-design-promo.html")
     fps = 12
     start_t = 12.5
     duration = 5.0
@@ -34,7 +37,7 @@ def render_example_1():
     for i in range(total_frames):
         t_sec = start_t + (i / fps)
         frame_path = os.path.join(TMP_S2_DIR, f"frame_{i:04d}.png")
-        url = f"http://127.0.0.1:4323/claude-design-promo.html?clean=true&t={t_sec:.3f}&autoplay=false"
+        url = f"{page_url}?clean=true&t={t_sec:.3f}&autoplay=false"
         
         cmd = [
             CHROME_BIN,
@@ -48,15 +51,15 @@ def render_example_1():
         if (i + 1) % 15 == 0 or i == total_frames - 1:
             print(f"  Captured {i+1}/{total_frames} frames (t={t_sec:.2f}s)")
             
+    require_frames(TMP_S2_DIR, total_frames)
     print("Encoding GIF with FFmpeg...")
     cmd_ffmpeg = [
         FFMPEG_BIN, "-y",
         "-framerate", str(fps),
         "-i", os.path.join(TMP_S2_DIR, "frame_%04d.png"),
-        "-vf", "scale=640:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer",
-        out_gif
+        "-vf", "scale=640:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer"
     ]
-    subprocess.run(cmd_ffmpeg, check=True)
+    encode_video(cmd_ffmpeg, out_gif)
     print(f"Generated: {out_gif} ({os.path.getsize(out_gif)} bytes)")
 
 def render_example_2():
@@ -68,6 +71,7 @@ def render_example_2():
     
     out_gif = os.path.join(ASSETS_DIR, "example-3-codex-app-promo.gif")
     
+    page_url = promo_page("codex-app/codex-app-promo.html")
     fps = 12
     start_t = 0.5
     duration = 4.0
@@ -77,7 +81,7 @@ def render_example_2():
     for i in range(total_frames):
         t_sec = start_t + (i / fps)
         frame_path = os.path.join(tmp_dir, f"frame_{i:04d}.png")
-        url = f"http://127.0.0.1:4323/codex-app-promo.html?clean=true&t={t_sec:.3f}&autoplay=false"
+        url = f"{page_url}?clean=true&t={t_sec:.3f}&autoplay=false"
         
         cmd = [
             CHROME_BIN,
@@ -91,15 +95,15 @@ def render_example_2():
         if (i + 1) % 15 == 0 or i == total_frames - 1:
             print(f"  Captured {i+1}/{total_frames} frames (t={t_sec:.2f}s)")
             
+    require_frames(tmp_dir, total_frames)
     print("Encoding GIF with FFmpeg...")
     cmd_ffmpeg = [
         FFMPEG_BIN, "-y",
         "-framerate", str(fps),
         "-i", os.path.join(tmp_dir, "frame_%04d.png"),
-        "-vf", "scale=640:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer",
-        out_gif
+        "-vf", "scale=640:-1:flags=lanczos,split[s0][s1];[s0]palettegen=max_colors=128[p];[s1][p]paletteuse=dither=bayer"
     ]
-    subprocess.run(cmd_ffmpeg, check=True)
+    encode_video(cmd_ffmpeg, out_gif)
     print(f"Generated: {out_gif} ({os.path.getsize(out_gif)} bytes)")
 
 if __name__ == "__main__":

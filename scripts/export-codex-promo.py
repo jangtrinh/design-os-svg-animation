@@ -14,11 +14,14 @@ import shutil
 import concurrent.futures
 import time
 
-PROMO_URL_BASE = "http://127.0.0.1:4323/codex-app-promo.html"
+from promo_capture import SERVER_ORIGIN, encode_video, promo_page, require_frames
+
+PROMO_PAGE = "codex-app/codex-app-promo.html"
+PROMO_URL_BASE = f"{SERVER_ORIGIN}/{PROMO_PAGE}"
 FRAMES_DIR = "/tmp/codex_promo_frames"
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 OUTPUT_MP4 = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "promo", "codex-app/codex-app-promo.mp4"))
-OUTPUT_GIF = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "docs", "design-os-tutorial/assets", "example-3-codex-app-promo.gif"))
+OUTPUT_GIF = os.path.abspath(os.path.join(SCRIPT_DIR, "..", "docs", "assets", "example-3-codex-app-promo.gif"))
 CHROME_BIN = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 
 def capture_single_frame(entry):
@@ -74,6 +77,7 @@ def main():
     if not os.path.exists(CHROME_BIN):
         print(f"Error: Chrome binary not found at {CHROME_BIN}")
         sys.exit(1)
+    promo_page(PROMO_PAGE)
 
     # 1. Clean and prepare frames directory
     if os.path.exists(FRAMES_DIR):
@@ -106,6 +110,7 @@ def main():
         for idx in missing:
             capture_single_frame((idx, all_times[idx]))
 
+    require_frames(FRAMES_DIR, len(all_times))
     verified_count = len([f for f in os.listdir(FRAMES_DIR) if f.endswith(".png")])
     print(f"All {verified_count}/{len(all_times)} frames verified in {time.time() - t0:.2f}s.")
 
@@ -124,14 +129,9 @@ def main():
         "-pix_fmt", "yuv420p",
         "-r", "30",
         "-preset", "fast",
-        "-crf", "18",
-        OUTPUT_MP4
+        "-crf", "18"
     ]
-
-    res = subprocess.run(encode_cmd, capture_output=True, text=True)
-    if res.returncode != 0:
-        print("FFmpeg MP4 error:", res.stderr)
-        sys.exit(1)
+    encode_video(encode_cmd, OUTPUT_MP4)
 
     file_size_mb = os.path.getsize(OUTPUT_MP4) / (1024 * 1024)
     print(f"✓ Video saved: {OUTPUT_MP4} ({file_size_mb:.2f} MB, duration 38.0s)")
@@ -159,10 +159,9 @@ def main():
         "-y",
         "-i", OUTPUT_MP4,
         "-i", palette_path,
-        "-lavfi", f"{gif_filter} [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=3",
-        OUTPUT_GIF
+        "-lavfi", f"{gif_filter} [x]; [x][1:v] paletteuse=dither=bayer:bayer_scale=3"
     ]
-    subprocess.run(create_gif_cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    encode_video(create_gif_cmd, OUTPUT_GIF)
     
     if os.path.exists(palette_path):
         os.remove(palette_path)

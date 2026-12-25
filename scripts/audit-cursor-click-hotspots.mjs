@@ -8,16 +8,19 @@
  *   2. Pointer tip and tactile click ripple wave center are concentric: |tip - rippleCenter| <= 1.0px.
  *   3. Pointer contact point lands strictly inside the interactive target element's bounding box.
  *   4. Zero cursor jitter / shift when .pressed state activates.
+ *
+ * Pages are read from this checkout, never from whichever server holds the shared port.
  */
 
 import puppeteer from 'puppeteer-core';
-import http from 'http';
 import fs from 'fs';
 import path from 'path';
-import { LOCAL_SERVER_PORT, LOCAL_SERVER_HOST, LOCAL_SERVER_ORIGIN, resolvePathInsideRoot } from './local-server-config.mjs';
+import { fileURLToPath } from 'url';
+import { LOCAL_SERVER_ORIGIN } from './local-server-config.mjs';
+import { routeCheckoutPages } from './checkout-page-router.mjs';
 
 const CHROME_BIN = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const PORT = LOCAL_SERVER_PORT;
+const ROOT_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BASE_URL = LOCAL_SERVER_ORIGIN;
 
 const TARGET_PAGES = [
@@ -31,51 +34,7 @@ const TARGET_PAGES = [
   }
 ];
 
-function checkServer(port) {
-  return new Promise((resolve) => {
-    const req = http.get(`http://${LOCAL_SERVER_HOST}:${port}/`, (res) => {
-      resolve(true);
-    });
-    req.on('error', () => resolve(false));
-    req.setTimeout(1000, () => {
-      req.abort();
-      resolve(false);
-    });
-  });
-}
-
-function startStaticServer(port, staticDir) {
-  const mimeTypes = {
-    '.html': 'text/html; charset=utf-8',
-    '.css': 'text/css; charset=utf-8',
-    '.js': 'application/javascript; charset=utf-8',
-    '.mjs': 'application/javascript; charset=utf-8',
-    '.json': 'application/json',
-    '.png': 'image/png',
-    '.svg': 'image/svg+xml'
-  };
-
-  const server = http.createServer((req, res) => {
-    const reqUrl = req.url.split('?')[0] === '/' ? '/design-os-promo/index.html' : req.url;
-    const filePath = resolvePathInsideRoot(staticDir, reqUrl);
-    if (!filePath || !fs.existsSync(filePath) || !fs.statSync(filePath).isFile()) {
-      res.writeHead(404);
-      res.end('Not found');
-      return;
-    }
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = mimeTypes[ext] || 'application/octet-stream';
-    res.writeHead(200, { 'Content-Type': contentType });
-    fs.createReadStream(filePath).pipe(res);
-  });
-
-  return new Promise((resolve, reject) => {
-    server.listen(port, LOCAL_SERVER_HOST, () => resolve(server));
-    server.on('error', reject);
-  });
-}
-
-async function auditPage(page, target) {
+export async function auditPage(page, target) {
   console.log(`\n======================================================================`);
   console.log(` 🎯 AUDITING HOTSPOTS: ${target.name}`);
   console.log(`    URL: ${BASE_URL}${target.path}`);
@@ -164,6 +123,11 @@ async function auditPage(page, target) {
     return false;
   }
 
+  if (auditData.results.length === 0) {
+    console.error('❌ No click events registered in window.__CLICK_EVENTS; there is nothing to certify.');
+    return false;
+  }
+
   let allPassed = true;
   console.log(`\nFound ${auditData.results.length} registered click events:\n`);
 
@@ -193,13 +157,6 @@ async function auditPage(page, target) {
 async function main() {
   console.log('🛡️ DESIGN:OS GATE 6 — CURSOR TIP & CLICK HOTSPOT ALIGNMENT AUDIT');
 
-  let fallbackServer = null;
-  const serverRunning = await checkServer(PORT);
-  if (!serverRunning) {
-    console.log(`ℹ️ HTTP server not found on port ${PORT}. Starting embedded static server for ./promo...`);
-    fallbackServer = await startStaticServer(PORT, path.resolve('promo'));
-  }
-
   const browser = await puppeteer.launch({
     executablePath: CHROME_BIN,
     headless: true,
@@ -217,19 +174,17 @@ async function main() {
     }
   });
 
-  const page = await browser.newPage();
   let overallSuccess = true;
 
   try {
+    const page = await browser.newPage();
+    await routeCheckoutPages(page, ROOT_DIR);
     for (const target of TARGET_PAGES) {
       const passed = await auditPage(page, target);
       if (!passed) overallSuccess = false;
     }
   } finally {
     await browser.close();
-    if (fallbackServer) {
-      fallbackServer.close();
-    }
   }
 
   console.log(`\n======================================================================`);
@@ -245,7 +200,9 @@ async function main() {
   }
 }
 
-main().catch(err => {
-  console.error('Fatal audit error:', err);
-  process.exit(1);
-});
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(err => {
+    console.error('Fatal audit error:', err);
+    process.exit(1);
+  });
+}

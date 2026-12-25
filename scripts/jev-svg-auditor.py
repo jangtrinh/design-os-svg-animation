@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import os
 import re
 import sys
@@ -29,16 +30,18 @@ def audit_single_svg(svg_path: Path) -> Dict[str, Any]:
     issues: List[Dict[str, str]] = []
     warnings: List[Dict[str, str]] = []
 
-    content = svg_path.read_text(encoding="utf-8", errors="ignore")
-
     # 1. XML Well-formedness
     try:
+        content = svg_path.read_text(encoding="utf-8", errors="ignore")
         root = ET.fromstring(content)
-    except ET.ParseError as err:
+        if root.tag.rpartition("}")[2] != "svg":
+            raise ValueError(f"root element is <{root.tag}>, not <svg>")
+    except (ET.ParseError, OSError, ValueError) as err:
+        reason = f"Malformed XML: {err}" if isinstance(err, ET.ParseError) else str(err)
         return {
             "file": svg_path.name,
             "status": "FAILED",
-            "critical_errors": [f"Malformed XML: {err}"],
+            "critical_errors": [reason],
             "issues": [],
             "warnings": []
         }
@@ -51,7 +54,7 @@ def audit_single_svg(svg_path: Path) -> Dict[str, Any]:
             "message": "SVG is missing viewBox attribute; scaling and responsive transforms will break."
         })
     else:
-        parts = viewbox.strip().split()
+        parts = re.split(r"\s*,\s*|\s+", viewbox.strip())
         if len(parts) != 4:
             issues.append({
                 "code": "INVALID_VIEWBOX_FORMAT",
@@ -60,6 +63,8 @@ def audit_single_svg(svg_path: Path) -> Dict[str, Any]:
         else:
             try:
                 min_x, min_y, w, h = map(float, parts)
+                if not all(map(math.isfinite, (min_x, min_y, w, h))):
+                    raise ValueError("not finite")
                 if w <= 0 or h <= 0:
                     issues.append({
                         "code": "NON_POSITIVE_DIMENSION",
@@ -146,18 +151,26 @@ def main():
     args = parser.parse_args()
 
     if args.command == "audit-svg":
+        if not args.file.is_file():
+            sys.exit(f"SVG file not found: {args.file}")
         result = audit_single_svg(args.file)
         print(json.dumps(result, indent=2))
         sys.exit(0 if result["status"] == "PASSED" else 1)
 
     elif args.command == "audit-dir":
-        svg_files = list(args.directory.glob("*.svg"))
+        if not args.directory.is_dir():
+            sys.exit(f"Not a directory: {args.directory}")
+        svg_files = sorted(p for p in args.directory.rglob("*") if p.suffix.lower() == ".svg" and not p.is_dir())
+        if not svg_files:
+            sys.exit(f"No SVG files found under {args.directory}, so nothing was audited.")
         print(f"Auditing {len(svg_files)} SVG files in {args.directory}...\n")
         passed = 0
         for f in svg_files:
             res = audit_single_svg(f)
             status_icon = "✅" if res["status"] == "PASSED" else "❌"
-            print(f"{status_icon} [{f.name}] Status: {res['status']}")
+            print(f"{status_icon} [{f.relative_to(args.directory)}] Status: {res['status']}")
+            for err in res["critical_errors"]:
+                print(f"    - Critical: {err}")
             for iss in res["issues"]:
                 print(f"    - Issue [{iss['code']}]: {iss['message']}")
             for w in res["warnings"]:
