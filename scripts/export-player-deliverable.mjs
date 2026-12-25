@@ -26,6 +26,11 @@ let specPath = null;
 let title = 'Design OS Universal Deliverable';
 let aspectKey = '16:9';
 
+function fail(message) {
+  console.error(message);
+  process.exit(1);
+}
+
 for (let i = 0; i < args.length; i++) {
   if (args[i] === '--out' && args[i + 1]) {
     outPath = path.resolve(process.cwd(), args[i + 1]);
@@ -39,6 +44,8 @@ for (let i = 0; i < args.length; i++) {
   } else if (args[i] === '--aspect' && args[i + 1]) {
     aspectKey = args[i + 1];
     i++;
+  } else {
+    fail(`Unknown option or missing value: ${args[i]}. Usage: export-player-deliverable.mjs [--spec file.json] [--out file.html] [--title text] [--aspect ratio]`);
   }
 }
 
@@ -82,10 +89,10 @@ let deliverableOptions = {
 if (specPath) {
   try {
     const spec = JSON.parse(fs.readFileSync(specPath, 'utf-8'));
+    if (spec === null || typeof spec !== 'object' || Array.isArray(spec)) throw new Error('expected a JSON object');
     deliverableOptions = { ...deliverableOptions, ...spec };
   } catch (error) {
-    console.error(`Cannot read --spec ${specPath}: ${error.message}`);
-    process.exit(1);
+    fail(`Cannot read --spec ${specPath}: ${error.message}`);
   }
 }
 

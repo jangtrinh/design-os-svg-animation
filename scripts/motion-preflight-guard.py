@@ -86,7 +86,7 @@ def check_seekable_clock() -> List[Issue]:
         suggestion="Assign window.__seekToTime = (t) => { ... } in the engine.",
         file_path=target,
     ) for target in (CODEX_ENGINE, CLAUDE_ENGINE)
-        if target.is_file() and not re.search(r"window\.__seekToTime\s*=(?!=)", target.read_text(encoding="utf-8"))]
+        if target.is_file() and not re.search(r"^\s*window\.__seekToTime\s*=(?!=)", target.read_text(encoding="utf-8"), re.MULTILINE)]
 
 
 def check_icon_references() -> List[Issue]:
@@ -95,9 +95,9 @@ def check_icon_references() -> List[Issue]:
     for target in (CODEX_PAGE, CLAUDE_PAGE):
         if not target.is_file():
             continue
-        content = target.read_text(encoding="utf-8")
-        ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', content))
-        used = set(re.findall(r'<use\b[^>]*?href=["\']#([^"\']+)["\']', content))
+        content = re.sub(r"<!--.*?-->", "", target.read_text(encoding="utf-8"), flags=re.DOTALL)
+        ids = set(re.findall(r'\bid\s*=\s*["\']([^"\']+)["\']', content))
+        used = set(re.findall(r'<use\b[^>]*?href\s*=\s*["\']#([^"\']+)["\']', content))
         for name in sorted(used - ids):
             issues.append(Issue(
                 category="Button Glyphs",
@@ -110,7 +110,7 @@ def check_icon_references() -> List[Issue]:
 
 
 def match_spring_constant(content: str, name: str) -> re.Match | None:
-    return re.search(rf"\bconst\s+{name}\s*=\s*([0-9.]+)", content)
+    return re.search(rf"^\s*(?:const|let|var)\s+{name}\s*=\s*([0-9]*\.?[0-9]+)", content, re.MULTILINE)
 
 
 def describe_spring() -> str:

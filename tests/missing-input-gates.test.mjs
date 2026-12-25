@@ -47,6 +47,23 @@ test('svg audit reads subfolders and says why a file failed', () => {
   assert.match(text, /1\/2 passed/);
 });
 
+test('svg audit handles folders named like files, unreadable links and upper-case extensions', () => {
+  write('mixed/LOGO.SVG', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><title>t</title></svg>');
+  fs.mkdirSync(path.join(dir, 'mixed/icons.svg'));
+  const healthy = auditDir(path.join(dir, 'mixed'));
+  assert.equal(healthy.status, 0, healthy.text);
+  assert.match(healthy.text, /1\/1 passed/);
+  fs.symlinkSync('nowhere', path.join(dir, 'mixed/link.svg'));
+  const broken = auditDir(path.join(dir, 'mixed'));
+  assert.equal(broken.status, 1);
+  assert.match(broken.text, /link\.svg/);
+  assert.doesNotMatch(broken.text, /Traceback/);
+});
+
+test('svg audit rejects XML that is not an SVG', () => {
+  assert.equal(run('python3', ['scripts/jev-svg-auditor.py', 'audit-svg', write('note.svg', '<note viewBox="0 0 1 1"/>')]).status, 1);
+});
+
 test('svg audit rejects non-finite viewBox values and accepts comma separators', () => {
   assert.equal(auditSvg('', '0 0 inf 24').status, 1);
   assert.equal(auditSvg('', 'nan 0 24 24').status, 1);
@@ -74,9 +91,13 @@ const edit = (checkout, file, from, to) => {
 };
 
 test('guard passes the unchanged promos and reports the spring values it read', () => {
-  const { status, text } = guardWith('clean', () => {});
+  assert.equal(guardWith('clean', () => {}).status, 0);
+  const { status, text } = guardWith('softer', (checkout) => {
+    edit(checkout, 'promo/codex-app/codex-app-engine.js', 'const zeta = 0.65', 'let zeta = 0.7');
+    edit(checkout, 'promo/codex-app/codex-app-promo.html', '</body>', '<!-- <use href="#retired"></use> --></body>');
+  });
   assert.equal(status, 0, text);
-  assert.match(text, /zeta=0\.65/);
+  assert.match(text, /zeta=0\.7, omega=7\.5/);
 });
 
 test('guard fails when a file it inspects is missing', () => {
@@ -89,7 +110,7 @@ test('guard fails when a file it inspects is missing', () => {
 });
 
 test('guard fails when an engine loses the seekable clock or a <use> points nowhere', () => {
-  const clock = guardWith('clock', (checkout) => edit(checkout, 'promo/codex-app/codex-app-engine.js', 'window.__seekToTime', 'window.__renamed'));
+  const clock = guardWith('clock', (checkout) => edit(checkout, 'promo/codex-app/codex-app-engine.js', 'window.__seekToTime =', '// window.__seekToTime ='));
   assert.equal(clock.status, 1, clock.text);
   assert.match(clock.text, /__seekToTime/);
   const icon = guardWith('icon', (checkout) => edit(checkout, 'promo/codex-app/codex-app-promo.html', 'id="icon-arrow-up"', 'id="icon-renamed"'));
@@ -98,7 +119,7 @@ test('guard fails when an engine loses the seekable clock or a <use> points nowh
 });
 
 test('guard reads the spring damping from code, not from the comment above it', () => {
-  const { text } = guardWith('spring', (checkout) => edit(checkout, 'promo/codex-app/codex-app-engine.js', 'const zeta = 0.65', 'const zeta = 1.4'));
+  const { text } = guardWith('spring', (checkout) => edit(checkout, 'promo/codex-app/codex-app-engine.js', 'const zeta = 0.65', '// const zeta = 0.65\n    const zeta = 1.4'));
   assert.match(text, /zeta=1\.4 is outside/);
   assert.doesNotMatch(text, /READY FOR BROADCAST/);
 });
@@ -112,5 +133,11 @@ test('player compile fails on a missing or invalid spec instead of shipping the 
   const invalid = compile(write('bad.json', '{ "title": '));
   assert.equal(invalid.status, 1);
   assert.match(invalid.text, /bad\.json/);
+  for (const content of ['null', '[]', '42', '"text"']) assert.equal(compile(write('shape.json', content)).status, 1, content);
+  const bare = (...args) => run(process.execPath, ['scripts/export-player-deliverable.mjs', '--out', out, ...args]);
+  assert.equal(bare('--spec').status, 1);
+  assert.match(bare('--spek', 'a.json').text, /--spek/);
   assert.ok(!fs.existsSync(out));
+  assert.equal(compile(write('good.json', '{ "title": "Mine" }')).status, 0);
+  assert.match(fs.readFileSync(out, 'utf8'), /Mine/);
 });
