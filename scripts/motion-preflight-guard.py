@@ -39,6 +39,14 @@ BOLD = "\033[1m"
 RESET = "\033[0m"
 
 
+CODEX_PAGE = ROOT_DIR / "promo/codex-app/codex-app-promo.html"
+CODEX_ENGINE = ROOT_DIR / "promo/codex-app/codex-app-engine.js"
+CLAUDE_PAGE = ROOT_DIR / "promo/claude-design/claude-design-promo.html"
+CLAUDE_ENGINE = ROOT_DIR / "promo/claude-design/claude-design-engine.js"
+EXPORT_SCRIPTS = [ROOT_DIR / "scripts/export-codex-promo.py", ROOT_DIR / "scripts/export-promo-video.py"]
+INSPECTED_FILES = [CODEX_PAGE, CODEX_ENGINE, CLAUDE_PAGE, CLAUDE_ENGINE, *EXPORT_SCRIPTS]
+
+
 class Issue:
     def __init__(self, category: str, severity: str, message: str, suggestion: str, file_path: Path, fixable: bool = False):
         self.category = category
@@ -56,6 +64,59 @@ class Issue:
             f"   {CYAN}Action Suggested:{RESET} {self.suggestion}\n"
             f"   Auto-fixable: {'Yes (run with --fix)' if self.fixable else 'Manual developer action required'}"
         )
+
+
+def check_inspected_files_exist() -> List[Issue]:
+    """The checks below skip absent files, so an absent file must be an issue of its own."""
+    return [Issue(
+        category="Missing Input",
+        severity="CRITICAL",
+        message=f"{target.name} is missing, so its checks did not run.",
+        suggestion="Restore the file, or update INSPECTED_FILES in this script if it moved.",
+        file_path=target,
+    ) for target in INSPECTED_FILES if not target.is_file()]
+
+
+def check_seekable_clock() -> List[Issue]:
+    """Exporters drive each promo through window.__seekToTime(t)."""
+    return [Issue(
+        category="Deterministic Clock",
+        severity="CRITICAL",
+        message=f"{target.name} does not define window.__seekToTime; exports cannot seek it.",
+        suggestion="Assign window.__seekToTime = (t) => { ... } in the engine.",
+        file_path=target,
+    ) for target in (CODEX_ENGINE, CLAUDE_ENGINE)
+        if target.is_file() and not re.search(r"window\.__seekToTime\s*=(?!=)", target.read_text(encoding="utf-8"))]
+
+
+def check_icon_references() -> List[Issue]:
+    """A <use> that points at an absent id renders as an empty button."""
+    issues = []
+    for target in (CODEX_PAGE, CLAUDE_PAGE):
+        if not target.is_file():
+            continue
+        content = target.read_text(encoding="utf-8")
+        ids = set(re.findall(r'\bid=["\']([^"\']+)["\']', content))
+        used = set(re.findall(r'<use\b[^>]*?href=["\']#([^"\']+)["\']', content))
+        for name in sorted(used - ids):
+            issues.append(Issue(
+                category="Button Glyphs",
+                severity="CRITICAL",
+                message=f"<use href=\"#{name}\"> has no element with that id; the icon renders empty.",
+                suggestion=f"Define id=\"{name}\" in the page <defs> or correct the reference.",
+                file_path=target,
+            ))
+    return issues
+
+
+def match_spring_constant(content: str, name: str) -> re.Match | None:
+    return re.search(rf"\bconst\s+{name}\s*=\s*([0-9.]+)", content)
+
+
+def describe_spring() -> str:
+    content = CODEX_ENGINE.read_text(encoding="utf-8")
+    found = [(name, match_spring_constant(content, name)) for name in ("zeta", "omega")]
+    return ", ".join(f"{name}={match.group(1)}" for name, match in found if match)
 
 
 def check_svg_stroke_padding(auto_fix: bool = False) -> List[Issue]:
@@ -163,7 +224,7 @@ def check_spring_kinematics() -> List[Issue]:
         content = target.read_text(encoding="utf-8")
         if "springGentle" in content:
             # Check damping ratio
-            match = re.search(r'zeta\s*=\s*([0-9\.]+)', content)
+            match = match_spring_constant(content, "zeta")
             if match:
                 zeta = float(match.group(1))
                 if zeta <= 0.0 or zeta >= 1.0:
@@ -264,7 +325,9 @@ def main():
     print("=" * 75)
     print(" Motto: Proactive prevention over post-incident repair. 0 defects at delivery.\n")
 
-    all_issues: List[Issue] = []
+    all_issues: List[Issue] = check_inspected_files_exist()
+    all_issues.extend(check_seekable_clock())
+    all_issues.extend(check_icon_references())
     all_issues.extend(check_svg_stroke_padding(auto_fix=args.fix))
     all_issues.extend(check_button_glyph_integrity(auto_fix=args.fix))
     all_issues.extend(check_dom_hierarchy_decoupling(auto_fix=args.fix))
@@ -280,7 +343,7 @@ def main():
         print(f"   • SVG padding & viewBox: 100% compliant with JEV safety rules.")
         print(f"   • Button glyphs: Verified SVG <use> references with dynamic states.")
         print(f"   • DOM hierarchy: Fixed screen-space overlays cleanly decoupled from #camera-world.")
-        print(f"   • Spring physics: Analytical damped harmonic oscillator (zeta=0.65, omega=7.5).")
+        print(f"   • Spring physics: Analytical damped harmonic oscillator ({describe_spring()}).")
         print(f"   • Subprocess contract: Non-blocking Popen with auto-termination.")
         print(f"   • Brand integrity: 100% official SVGL marks; 0 raw emojis.")
         print(f"\n{BOLD}Status: READY FOR BROADCAST EXPORT & SHOWCASE PUBLICATION{RESET}\n")

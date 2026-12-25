@@ -79,9 +79,14 @@ let deliverableOptions = {
   `
 };
 
-if (specPath && fs.existsSync(specPath)) {
-  const spec = JSON.parse(fs.readFileSync(specPath, 'utf-8'));
-  deliverableOptions = { ...deliverableOptions, ...spec };
+if (specPath) {
+  try {
+    const spec = JSON.parse(fs.readFileSync(specPath, 'utf-8'));
+    deliverableOptions = { ...deliverableOptions, ...spec };
+  } catch (error) {
+    console.error(`Cannot read --spec ${specPath}: ${error.message}`);
+    process.exit(1);
+  }
 }
 
 const html = renderPlayerHTML(deliverableOptions);
