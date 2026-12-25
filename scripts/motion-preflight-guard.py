@@ -77,6 +77,11 @@ def check_inspected_files_exist() -> List[Issue]:
     ) for target in INSPECTED_FILES if not target.is_file()]
 
 
+def read_engine(path: Path) -> str:
+    """Return the engine source without block comments; the patterns below skip line comments."""
+    return re.sub(r"^\s*/\*.*?\*/", "", path.read_text(encoding="utf-8"), flags=re.DOTALL | re.MULTILINE)
+
+
 def check_seekable_clock() -> List[Issue]:
     """Exporters drive each promo through window.__seekToTime(t)."""
     return [Issue(
@@ -86,7 +91,7 @@ def check_seekable_clock() -> List[Issue]:
         suggestion="Assign window.__seekToTime = (t) => { ... } in the engine.",
         file_path=target,
     ) for target in (CODEX_ENGINE, CLAUDE_ENGINE)
-        if target.is_file() and not re.search(r"^\s*window\.__seekToTime\s*=(?!=)", target.read_text(encoding="utf-8"), re.MULTILINE)]
+        if target.is_file() and not re.search(r"^\s*window\.__seekToTime\s*=(?!=)", read_engine(target), re.MULTILINE)]
 
 
 def check_icon_references() -> List[Issue]:
@@ -114,7 +119,7 @@ def match_spring_constant(content: str, name: str) -> re.Match | None:
 
 
 def describe_spring() -> str:
-    content = CODEX_ENGINE.read_text(encoding="utf-8")
+    content = read_engine(CODEX_ENGINE)
     found = [(name, match_spring_constant(content, name)) for name in ("zeta", "omega")]
     return ", ".join(f"{name}={match.group(1)}" for name, match in found if match)
 
@@ -219,9 +224,9 @@ def check_dom_hierarchy_decoupling(auto_fix: bool = False) -> List[Issue]:
 def check_spring_kinematics() -> List[Issue]:
     """Validates that outro spring equations use damped harmonic oscillator with positive friction."""
     issues = []
-    target = ROOT_DIR / "promo/codex-app/codex-app-engine.js"
+    target = CODEX_ENGINE
     if target.exists():
-        content = target.read_text(encoding="utf-8")
+        content = read_engine(target)
         if "springGentle" in content:
             # Check damping ratio
             match = match_spring_constant(content, "zeta")

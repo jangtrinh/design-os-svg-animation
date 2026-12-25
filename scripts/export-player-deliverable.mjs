@@ -26,27 +26,21 @@ let specPath = null;
 let title = 'Design OS Universal Deliverable';
 let aspectKey = '16:9';
 
+const USAGE = 'Usage: export-player-deliverable.mjs [--spec file.json] [--out file.html] [--title text] [--aspect ratio]';
+
 function fail(message) {
   console.error(message);
   process.exit(1);
 }
 
-for (let i = 0; i < args.length; i++) {
-  if (args[i] === '--out' && args[i + 1]) {
-    outPath = path.resolve(process.cwd(), args[i + 1]);
-    i++;
-  } else if (args[i] === '--spec' && args[i + 1]) {
-    specPath = path.resolve(process.cwd(), args[i + 1]);
-    i++;
-  } else if (args[i] === '--title' && args[i + 1]) {
-    title = args[i + 1];
-    i++;
-  } else if (args[i] === '--aspect' && args[i + 1]) {
-    aspectKey = args[i + 1];
-    i++;
-  } else {
-    fail(`Unknown option or missing value: ${args[i]}. Usage: export-player-deliverable.mjs [--spec file.json] [--out file.html] [--title text] [--aspect ratio]`);
-  }
+for (let i = 0; i < args.length; i += 2) {
+  const [option, value] = [args[i], args[i + 1]];
+  if (value === undefined || value.startsWith('--')) fail(`Unknown option or missing value: ${option}. ${USAGE}`);
+  if (option === '--out') outPath = path.resolve(process.cwd(), value);
+  else if (option === '--spec') specPath = path.resolve(process.cwd(), value);
+  else if (option === '--title') title = value || title;
+  else if (option === '--aspect') aspectKey = value || aspectKey;
+  else fail(`Unknown option or missing value: ${option}. ${USAGE}`);
 }
 
 let deliverableOptions = {

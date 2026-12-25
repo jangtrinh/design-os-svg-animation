@@ -119,7 +119,7 @@ test('guard fails when an engine loses the seekable clock or a <use> points nowh
 });
 
 test('guard reads the spring damping from code, not from the comment above it', () => {
-  const { text } = guardWith('spring', (checkout) => edit(checkout, 'promo/codex-app/codex-app-engine.js', 'const zeta = 0.65', '// const zeta = 0.65\n    const zeta = 1.4'));
+  const { text } = guardWith('spring', (checkout) => edit(checkout, 'promo/codex-app/codex-app-engine.js', 'const zeta = 0.65', '// const zeta = 0.65\n/*\n    const zeta = 0.65;\n*/\n    const zeta = 1.4'));
   assert.match(text, /zeta=1\.4 is outside/);
   assert.doesNotMatch(text, /READY FOR BROADCAST/);
 });
@@ -137,7 +137,9 @@ test('player compile fails on a missing or invalid spec instead of shipping the 
   const bare = (...args) => run(process.execPath, ['scripts/export-player-deliverable.mjs', '--out', out, ...args]);
   assert.equal(bare('--spec').status, 1);
   assert.match(bare('--spek', 'a.json').text, /--spek/);
+  assert.match(bare('--title', '--spec').text, /--title/, 'an option is not the value of the one before it');
   assert.ok(!fs.existsSync(out));
   assert.equal(compile(write('good.json', '{ "title": "Mine" }')).status, 0);
   assert.match(fs.readFileSync(out, 'utf8'), /Mine/);
+  assert.equal(bare('--title', '').status, 0, 'an empty title is still allowed');
 });

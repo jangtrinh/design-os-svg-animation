@@ -38,7 +38,7 @@ test('every Python script that films through the shared dev server checks the pa
 test('capture refuses a page that is missing, foreign or not served', async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'served-'));
   const local = path.join(dir, 'page.html');
-  const html = '<link href="https://fonts.example/a.css"><link href="style.css?v=2"><script src="app.js"></script>';
+  const html = '<link href="https://fonts.example/a.css"><link href="style.css?v=2"><script src="app.js"></script><!-- <script src="retired.js"></script> -->';
   fs.writeFileSync(local, html);
   fs.writeFileSync(path.join(dir, 'style.css'), 'a {}');
   fs.writeFileSync(path.join(dir, 'app.js'), 'local engine');

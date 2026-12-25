@@ -253,7 +253,11 @@ async function renderTarget(key, config, cliFlags = {}) {
   const startTime = Date.now();
   try {
     // The beat sheet seeks through the whole scene; a page of its own keeps that state out of the video.
-    if (cliFlags.beatSheet) await renderBeatSheet(await openTargetPage(browser, config), key, config);
+    if (cliFlags.beatSheet) {
+      const sheetPage = await openTargetPage(browser, config);
+      await renderBeatSheet(sheetPage, key, config);
+      await sheetPage.close();
+    }
     if (cliFlags.beatSheetOnly) return;
     await encodeFrames(await openTargetPage(browser, config), config, outputPath, subframes);
   } finally {

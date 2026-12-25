@@ -39,7 +39,7 @@ def require_served_file(url: str, local_file: Path) -> bytes:
 def require_served_page(url: str, local_file: str | os.PathLike[str]) -> None:
     """Check a page and the scripts and styles it links: another checkout often differs only in those."""
     local_file = Path(local_file)
-    html = require_served_file(url, local_file).decode("utf-8", "replace")
+    html = re.sub(r"<!--.*?-->", "", require_served_file(url, local_file).decode("utf-8", "replace"), flags=re.DOTALL)
     for asset in re.findall(r'(?:src|href)="([^":?#]+\.(?:js|mjs|css))(?:[?#][^"]*)?"', html):
         if not asset.startswith("/"):
             require_served_file(urljoin(url, asset), local_file.parent / asset)
