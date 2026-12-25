@@ -23,6 +23,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { LOCAL_SERVER_ORIGIN } from './local-server-config.mjs';
 import { routeCheckoutPages } from './checkout-page-router.mjs';
+import { seekWithCssMotion } from './css-motion-clock.mjs';
 import { assertFfmpeg, ffmpegBin, openEncoder } from './video-encoder-pipe.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -84,16 +85,6 @@ const TARGETS = {
   }
 };
 
-async function seekPageClock(page, timeSec) {
-  await page.evaluate((sec) => {
-    if (typeof window.seek === 'function') {
-      window.seek(sec);
-    } else if (typeof window.__seekToTime === 'function') {
-      window.__seekToTime(sec);
-    }
-  }, timeSec);
-}
-
 async function renderBeatSheet(page, key, config) {
   const bpm = config.bpm || 120;
   const beatSec = 60 / bpm;
@@ -104,7 +95,7 @@ async function renderBeatSheet(page, key, config) {
   console.log(`🎼 Rendering ${totalBeats}-beat pre-flight contact sheet (${bpm} BPM)...`);
   for (let b = 0; b < totalBeats; b++) {
     const t = b === totalBeats - 1 ? config.duration : b * beatSec + beatSec * 0.5;
-    await seekPageClock(page, t);
+    await page.evaluate(seekWithCssMotion, t);
     const frameFile = path.join(beatDir, `beat_${String(b).padStart(2, '0')}.png`);
     await page.screenshot({ path: frameFile, type: 'png' });
   }
@@ -183,8 +174,7 @@ async function encodeFrames(page, config, outputPath, subframes) {
     for (let sf = 0; sf < totalSubframes; sf++) {
       const timeSec = sf / captureFps;
 
-      // Seek deterministic virtual clock (window.seek or window.__seekToTime)
-      await seekPageClock(page, timeSec);
+      await page.evaluate(seekWithCssMotion, timeSec);
 
       // Capture crisp JPEG buffer (quality: 96 for visually lossless rendering)
       const buf = await page.screenshot({ type: 'jpeg', quality: 96 });
