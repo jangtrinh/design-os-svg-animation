@@ -10,7 +10,7 @@ import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { LOCAL_SERVER_PORT, LOCAL_SERVER_HOST, LOCAL_SERVER_ORIGIN, resolvePathInsideRoot } from './local-server-config.mjs';
+import { LOCAL_SERVER_PORT, LOCAL_SERVER_HOST, LOCAL_SERVER_ORIGIN, MIME_TYPES, resolveCheckoutFile } from './local-server-config.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -18,24 +18,6 @@ const ROOT_DIR = path.resolve(__dirname, '..');
 const PROMO_DIR = path.join(ROOT_DIR, 'promo');
 
 const PORT = LOCAL_SERVER_PORT;
-
-const MIME_TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.js': 'application/javascript; charset=utf-8',
-  '.mjs': 'application/javascript; charset=utf-8',
-  '.ts': 'text/plain; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.svg': 'image/svg+xml',
-  '.mp4': 'video/mp4',
-  '.wasm': 'application/wasm',
-  '.woff2': 'font/woff2',
-  '.ttf': 'font/ttf'
-};
 
 function resolveFilePath(reqUrl) {
   const urlPath = reqUrl.split('?')[0];
@@ -45,14 +27,7 @@ function resolveFilePath(reqUrl) {
     return fs.existsSync(landing) ? landing : null; // a moved landing page must 404, not crash the server
   }
 
-  // Check in promo directory first, then repo root (e.g. /docs/..., /src/...).
-  // resolvePathInsideRoot rejects any request escaping its root directory.
-  for (const rootDir of [PROMO_DIR, ROOT_DIR]) {
-    const target = resolvePathInsideRoot(rootDir, reqUrl);
-    if (target && fs.existsSync(target) && fs.statSync(target).isFile()) return target;
-  }
-
-  return null;
+  return resolveCheckoutFile(ROOT_DIR, reqUrl);
 }
 
 const server = http.createServer((req, res) => {
