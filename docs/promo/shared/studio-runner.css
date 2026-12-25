@@ -361,6 +361,10 @@ body.studio-body {
   width: auto !important;
 }
 .clean-export .studio-stage-frame {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: none !important;
+  aspect-ratio: auto !important;
   border-radius: 0 !important;
   box-shadow: none !important;
 }

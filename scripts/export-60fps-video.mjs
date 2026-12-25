@@ -34,7 +34,7 @@ const DOCS_PROMO_DIR = path.join(ROOT_DIR, 'docs', 'promo');
 
 const CHROME_BIN = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
-const TARGETS = {
+export const TARGETS = {
   codex: {
     name: 'OpenAI Codex App Promo',
     url: `${LOCAL_SERVER_ORIGIN}/codex-app/codex-app-promo.html?clean=true&autoplay=false`,
@@ -118,13 +118,21 @@ async function renderBeatSheet(page, key, config) {
   console.log(`✅ Beat sheet saved: ${sheetPath}`);
 }
 
-async function openTargetPage(browser, config) {
+/** Open a target ready to capture, or throw when the export would film an error page or a cropped stage. */
+export async function openTargetPage(browser, config) {
   const page = await browser.newPage();
   await routeCheckoutPages(page, ROOT_DIR);
   const response = await page.goto(config.url, { waitUntil: 'load', timeout: 30000 });
   if (!response?.ok()) throw new Error(`${config.url}: HTTP ${response?.status()}`);
   const seekable = await page.evaluate(() => typeof (window.seek ?? window.__seekToTime) === 'function');
   if (!seekable) throw new Error(`${config.url} exposes neither window.seek nor window.__seekToTime`);
+  const stage = await page.evaluate(() => {
+    const frame = document.getElementById('video-stage-frame') ?? document.getElementById('video-stage');
+    const { x, y, width, height } = frame?.getBoundingClientRect() ?? {};
+    return frame && [x, y, width, height].map(Math.round).join(',');
+  });
+  const viewport = `0,0,${config.width},${config.height}`;
+  if (stage && stage !== viewport) throw new Error(`${config.url}: the stage is at ${stage}, not ${viewport}, so the video would be cropped`);
   return page;
 }
 
@@ -299,8 +307,10 @@ async function main() {
   console.log('\n🎉 ALL 60FPS VIDEO EXPORTS COMPLETED SUCCESSFULLY!\n');
 }
 
-main().catch((err) => {
-  console.error(`\n❌ Export Error: ${err.message}`);
-  process.exit(1);
-});
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === __filename) {
+  main().catch((err) => {
+    console.error(`\n❌ Export Error: ${err.message}`);
+    process.exit(1);
+  });
+}
 

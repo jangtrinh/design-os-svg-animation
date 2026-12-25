@@ -5,6 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import puppeteer from 'puppeteer-core';
+import { TARGETS, openTargetPage } from '../scripts/export-60fps-video.mjs';
 import { openEncoder } from '../scripts/video-encoder-pipe.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -74,4 +76,15 @@ test('a finished encode replaces the output', { timeout: 10000 }, async () => {
   await feed(fakeEncoder("let n = 0; process.stdin.on('data', (d) => { n += d.length; }).on('end', () => require('fs').writeFileSync(process.argv[1], String(n)))", out), 3);
   assert.equal(fs.readFileSync(out, 'utf8'), String(3 * frame.length));
   assert.ok(!fs.existsSync(path.join(dir, 'new.pending.mp4')));
+});
+
+const CHROME = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const skip = fs.existsSync(CHROME) ? false : 'Chrome is not installed';
+
+test('every target fills the whole video frame', { skip }, async (t) => {
+  const browser = await puppeteer.launch({ executablePath: CHROME, headless: true, args: ['--no-sandbox'], defaultViewport: { width: 1920, height: 1080 } });
+  t.after(() => browser.close());
+  for (const [name, config] of Object.entries(TARGETS)) {
+    await t.test(name, async () => { await (await openTargetPage(browser, config)).close(); });
+  }
 });
