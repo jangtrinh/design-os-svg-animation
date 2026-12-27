@@ -20,6 +20,7 @@ Run a read-only diagnostic check of the `design-os-svg-animation` installation a
    - Cross-agent `.agents`: `~/.agents/skills/line-art-motion/SKILL.md`
 3. **Report a concise health table** covering:
    - Manifest integrity (`.claude-plugin`, `.codex-plugin`, `.agents/plugins`, `.factory-plugin`)
-   - Canonical skill (`skills/line-art-motion/SKILL.md`)
+   - Canonical skill (`skills/line-art-motion/SKILL.md`) and its bundled pipeline files
+   - Engine checkout (`node scripts/locate-design-os-repo.mjs`)
    - Trust & privacy governance (`PRIVACY.md`, `SECURITY.md`, `LICENSE`)
    - Domain command readiness (`python3 scripts/anti-flop-gate.py`)

@@ -12,7 +12,7 @@ node scripts/new-line-art-case.mjs <case> --source vector     # a filled vector 
 node scripts/new-line-art-case.mjs <case> --source flipbook   # experimental: a vector render with rotor poses (§1b)
 ```
 
-This creates `research/<case>/case.json` (page, proofs, video, selectors, fidelity source, timing module, Pages modules), a part-map template for raster and vector sources, and `plans/<case>.md` with the intake table and acceptance list. It then prints the exact next commands. Every later script takes `--case <case>`:
+This creates `research/<case>/case.json` (page, proofs, video, selectors, fidelity source, timing module, Pages modules), a part-map template for raster and vector sources, and `plans/cases/<case>.md` with the intake table and acceptance list. It then prints the exact next commands. Every later script takes `--case <case>`:
 
 | Step | Command |
 |---|---|
@@ -27,7 +27,7 @@ The renderer, motion module and page are the only hand-written parts. Copy `src/
 
 | Decide | Record in | Drone example |
 |---|---|---|
-| Fidelity target and what may change | `plans/<case>.md` | "99% the reference"; black and white; minimal |
+| Fidelity target and what may change | `plans/cases/<case>.md` | "99% the reference"; black and white; minimal |
 | Deliverables | same | live page, 1080p60 MP4, loop GIF, Pages copy |
 | Motion *feel* | same, plus memory when it is a taste rule | "wobble slightly, then stable at once" |
 

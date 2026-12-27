@@ -29,6 +29,16 @@ REQUIRED_FILES = (
     "docs/cookbook.md",
     "commands/doctor.md",
     "prompts/doctor.md",
+    "scripts/locate-design-os-repo.mjs",
+    "scripts/sync-portable-skills.mjs",
+    "skills/line-art-motion/SKILL.md",
+    "skills/line-art-motion/line-art-to-motion-pipeline.md",
+    "skills/line-art-motion/locate-repo.mjs",
+    "skills/line-art-motion/product-designer.md",
+    "skills/motion-video-recreation/SKILL.md",
+    "skills/motion-video-recreation/motion-video-recreation-pipeline.md",
+    "skills/motion-video-recreation/locate-repo.mjs",
+    "skills/motion-video-recreation/product-designer.md",
 )
 
 
