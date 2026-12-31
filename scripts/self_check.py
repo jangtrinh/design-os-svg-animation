@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -32,6 +33,19 @@ REQUIRED_FILES = (
 )
 
 
+def outside_links() -> list[str]:
+    """Links that are absolute or lead out of the repository: they work on one machine only."""
+    root, out = os.path.realpath(ROOT), []
+    for top, dirs, names in os.walk(ROOT):
+        dirs[:] = [d for d in dirs if d not in (".git", ".cache", ".venv", "node_modules")]
+        for path in (os.path.join(top, n) for n in dirs + names):
+            if os.path.islink(path):
+                to = os.readlink(path)
+                if os.path.isabs(to) or not os.path.realpath(path).startswith(root + os.sep):
+                    out.append(f"link leaves the repository: {os.path.relpath(path, ROOT)} -> {to}")
+    return out
+
+
 def main() -> int:
     issues: list[str] = []
     for rel in REQUIRED_JSON:
@@ -54,6 +68,7 @@ def main() -> int:
     skills = list((ROOT / "skills").glob("*/SKILL.md")) if (ROOT / "skills").is_dir() else []
     if not skills:
         issues.append("missing skills/<slug>/SKILL.md")
+    issues += outside_links()
 
     if issues:
         for item in issues:
