@@ -10,6 +10,10 @@ All notable changes to `design-os-svg-animation` are documented in this file.
 - **The Python exporters no longer film an error page.** Four scripts used an old address and could replace a real video with a 404 page. They now check that the page, its scripts and its styles match this checkout, and replace a video or GIF only when the new one is finished.
 - **The pointer gate checks its own checkout.** With another checkout on port 4323 it read that one instead. It also fails when there is no click to measure.
 - **A gate with nothing to check now fails**: `audit-dir` on a missing or empty folder, `npm run guard` without the promo pages, and `compile:deliverable --spec` with a missing file.
+- `knowledge/motion-prompts`, a link into a folder of the author's machine, is removed: it pointed outside the repository and was dangling on every other machine.
+
+### Added
+- `scripts/self_check.py` fails when a link is absolute or leaves the repository.
 
 ## [1.0.0] - 2026-10-14
 
